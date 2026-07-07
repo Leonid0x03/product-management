@@ -6,7 +6,7 @@
 
 **Architecture:** Layered Spring Boot app — `Controller → Service → Repository (Spring Data JPA) → Entity`. DTOs isolate the API contract from entities. A global `@RestControllerAdvice` produces a uniform error envelope. PostgreSQL runs via Docker Compose; Hibernate `ddl-auto=update` creates tables in dev.
 
-**Tech Stack:** Java 21, Spring Boot 3.3.5, Spring Data JPA, Jakarta Bean Validation, PostgreSQL 16, springdoc-openapi 2.6.0, Maven, JUnit 5, Testcontainers.
+**Tech Stack:** Java 21, Spring Boot 3.3.5, Spring Data JPA, Jakarta Bean Validation, PostgreSQL 16 (runtime), springdoc-openapi 2.6.0, Maven, JUnit 5, H2 (PostgreSQL compatibility mode) for tests.
 
 ## Global Constraints
 
@@ -17,6 +17,7 @@
 - Money field `price`: `BigDecimal`, column `NUMERIC(12,2)`, must be `>= 0`.
 - Error envelope (every error response): `{ timestamp, status, error, message, details? }`.
 - `ddl-auto=update` is for dev only (documented tech-debt; not production).
+- Tests run against **H2 in-memory in PostgreSQL compatibility mode** — no Docker required. The app itself runs on PostgreSQL. Test datasource is configured in `src/test/resources/application.yml`; DB-backed tests use `@AutoConfigureTestDatabase(replace = Replace.NONE)` so they use that H2 config.
 - TDD: write the failing test first for every behavior. Commit after each green task.
 
 ---
@@ -66,7 +67,7 @@ ProductManagement/
 
 **Interfaces:**
 - Consumes: nothing (first task).
-- Produces: runnable Spring Boot context under package `com.example.product`; Postgres reachable at `localhost:5432`, db `productdb`, user/pass `product`/`product`.
+- Produces: runnable Spring Boot context under package `com.example.product`; app datasource points at Postgres `localhost:5432` (db `productdb`, user/pass `product`/`product`); **test** datasource is H2 in PostgreSQL mode via `src/test/resources/application.yml`.
 
 - [ ] **Step 1: Write `pom.xml`**
 
@@ -91,7 +92,6 @@ ProductManagement/
 
     <properties>
         <java.version>21</java.version>
-        <testcontainers.version>1.20.3</testcontainers.version>
     </properties>
 
     <dependencies>
@@ -124,28 +124,11 @@ ProductManagement/
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>postgresql</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
-
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.testcontainers</groupId>
-                <artifactId>testcontainers-bom</artifactId>
-                <version>${testcontainers.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 
     <build>
         <plugins>
@@ -216,7 +199,26 @@ public class ProductManagementApplication {
 }
 ```
 
-- [ ] **Step 5: Write the failing smoke test (context loads on Testcontainers Postgres)**
+- [ ] **Step 5: Write the test datasource config (H2 in PostgreSQL mode)**
+
+`src/test/resources/application.yml`:
+```yaml
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+```
+
+- [ ] **Step 6: Write the failing smoke test (context loads on H2)**
 
 `src/test/java/com/example/product/ProductManagementApplicationTests.java`:
 ```java
@@ -224,26 +226,9 @@ package com.example.product;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest
-@Testcontainers
 class ProductManagementApplicationTests {
-
-    @Container
-    static PostgreSQLContainer<?> postgres =
-            new PostgreSQLContainer<>("postgres:16");
-
-    @DynamicPropertySource
-    static void props(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-    }
 
     @Test
     void contextLoads() {
@@ -251,16 +236,16 @@ class ProductManagementApplicationTests {
 }
 ```
 
-- [ ] **Step 6: Run the test to verify it fails first, then passes after wiring**
+- [ ] **Step 7: Run the test to verify it passes**
 
 Run: `./mvnw test -Dtest=ProductManagementApplicationTests`
-Expected: PASS (context loads; Testcontainers pulls postgres:16 — requires Docker running).
+Expected: PASS (context loads against H2; no Docker needed).
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add pom.xml docker-compose.yml src/main/resources/application.yml src/main/java src/test/java
-git commit -m "chore: scaffold Spring Boot app with Postgres + smoke test"
+git add pom.xml docker-compose.yml src/main/resources/application.yml src/test/resources/application.yml src/main/java src/test/java
+git commit -m "chore: scaffold Spring Boot app with Postgres runtime + H2 test config"
 ```
 
 ---
@@ -487,28 +472,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
 class CategoryRepositoryTest {
-
-    @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
-
-    @DynamicPropertySource
-    static void props(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-    }
 
     @Autowired
     CategoryRepository repository;
@@ -530,7 +499,7 @@ class CategoryRepositoryTest {
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `./mvnw test -Dtest=CategoryRepositoryTest`
-Expected: PASS (entity maps, unique/derived queries work).
+Expected: PASS (entity maps, unique/derived queries work on H2).
 
 - [ ] **Step 5: Commit**
 
@@ -1101,11 +1070,6 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 
@@ -1113,18 +1077,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
 class ProductRepositoryTest {
-
-    @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
-
-    @DynamicPropertySource
-    static void props(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-    }
 
     @Autowired ProductRepository products;
     @Autowired CategoryRepository categories;
@@ -1650,30 +1603,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
 class ProductApiIntegrationTest {
-
-    @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
-
-    @DynamicPropertySource
-    static void props(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-    }
 
     @Autowired MockMvc mvc;
 
@@ -1714,7 +1651,7 @@ class ProductApiIntegrationTest {
 - [ ] **Step 2: Run test to verify it passes**
 
 Run: `./mvnw test -Dtest=ProductApiIntegrationTest`
-Expected: PASS (full CRUD + search on real Postgres).
+Expected: PASS (full CRUD + search end-to-end on H2).
 
 - [ ] **Step 3: Write `README.md`**
 
@@ -1736,7 +1673,7 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 
 ## Test
 ```bash
-./mvnw test                   # requires Docker (Testcontainers)
+./mvnw test                   # runs against in-memory H2 (no Docker needed)
 ```
 
 ## API (base `/api/v1`)

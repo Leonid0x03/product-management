@@ -169,8 +169,11 @@ Viết test trước, theo từng lớp:
   lọc theo `categoryId`, phân trang/sắp xếp.
 - **Controller** — `@WebMvcTest` + `MockMvc`: validation (400), mã lỗi (404/409),
   ánh xạ DTO, mã trạng thái thành công.
-- **Integration** — `@SpringBootTest` + **Testcontainers PostgreSQL**: chạy end-to-end
-  các luồng CRUD + tìm kiếm trên Postgres thật.
+- **Integration** — `@SpringBootTest`: chạy end-to-end các luồng CRUD + tìm kiếm.
+
+> **Ghi chú hạ tầng test:** Máy dev hiện không có Docker, nên test chạy trên **H2
+> in-memory (chế độ tương thích PostgreSQL)** thay vì Testcontainers. App khi chạy
+> thật vẫn dùng PostgreSQL. Có thể chuyển test sang Testcontainers khi có Docker.
 
 ## 8. Hạ tầng chạy local
 
