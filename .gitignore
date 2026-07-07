@@ -3,3 +3,8 @@ target/
 .idea/
 *.iml
 .env
+
+# Local tooling / IDE / agent scratch — not for the remote
+.vscode/
+.claude/
+.superpowers/
