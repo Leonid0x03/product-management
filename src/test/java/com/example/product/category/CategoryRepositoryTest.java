@@ -4,8 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -24,5 +26,13 @@ class CategoryRepositoryTest {
         assertThat(repository.existsByName("Beverages")).isTrue();
         assertThat(repository.existsByNameAndIdNot("Beverages", saved.getId())).isFalse();
         assertThat(repository.existsByNameAndIdNot("Beverages", 999L)).isTrue();
+    }
+
+    @Test
+    void save_duplicateName_throwsDataIntegrityViolation() {
+        repository.saveAndFlush(new Category("Snacks"));
+
+        assertThatThrownBy(() -> repository.saveAndFlush(new Category("Snacks")))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

@@ -4,6 +4,7 @@ import com.example.product.category.dto.CategoryRequest;
 import com.example.product.category.dto.CategoryResponse;
 import com.example.product.common.exception.ConflictException;
 import com.example.product.common.exception.NotFoundException;
+import com.example.product.product.ProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -19,12 +20,14 @@ import static org.mockito.Mockito.*;
 class CategoryServiceTest {
 
     CategoryRepository repository;
+    ProductRepository productRepository;
     CategoryService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(CategoryRepository.class);
-        service = new CategoryService(repository);
+        productRepository = mock(ProductRepository.class);
+        service = new CategoryService(repository, productRepository);
     }
 
     @Test
@@ -61,6 +64,26 @@ class CategoryServiceTest {
 
         assertThatThrownBy(() -> service.delete(1L))
                 .isInstanceOf(NotFoundException.class);
+        verify(repository, never()).deleteById(any());
+    }
+
+    @Test
+    void delete_existing_noProducts_deletes() {
+        when(repository.existsById(1L)).thenReturn(true);
+        when(productRepository.existsByCategoryId(1L)).thenReturn(false);
+
+        service.delete(1L);
+
+        verify(repository).deleteById(1L);
+    }
+
+    @Test
+    void delete_hasProducts_throwsConflict() {
+        when(repository.existsById(1L)).thenReturn(true);
+        when(productRepository.existsByCategoryId(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.delete(1L))
+                .isInstanceOf(ConflictException.class);
         verify(repository, never()).deleteById(any());
     }
 }

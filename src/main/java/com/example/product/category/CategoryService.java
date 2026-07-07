@@ -4,6 +4,7 @@ import com.example.product.category.dto.CategoryRequest;
 import com.example.product.category.dto.CategoryResponse;
 import com.example.product.common.exception.ConflictException;
 import com.example.product.common.exception.NotFoundException;
+import com.example.product.product.ProductRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,9 +15,11 @@ import java.util.List;
 public class CategoryService {
 
     private final CategoryRepository repository;
+    private final ProductRepository productRepository;
 
-    public CategoryService(CategoryRepository repository) {
+    public CategoryService(CategoryRepository repository, ProductRepository productRepository) {
         this.repository = repository;
+        this.productRepository = productRepository;
     }
 
     public CategoryResponse create(CategoryRequest request) {
@@ -49,6 +52,9 @@ public class CategoryService {
     public void delete(Long id) {
         if (!repository.existsById(id)) {
             throw new NotFoundException("Category not found: " + id);
+        }
+        if (productRepository.existsByCategoryId(id)) {
+            throw new ConflictException("Category has products and cannot be deleted: " + id);
         }
         repository.deleteById(id);
     }

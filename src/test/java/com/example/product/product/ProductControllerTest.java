@@ -69,6 +69,15 @@ class ProductControllerTest {
     }
 
     @Test
+    void create_overPrecisePrice_returns400() throws Exception {
+        mvc.perform(post("/api/v1/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sku\":\"SKU-1\",\"name\":\"Milk\",\"price\":1.999,\"unit\":\"bottle\",\"categoryId\":5}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field=='price')]").exists());
+    }
+
+    @Test
     void getById_missing_returns404() throws Exception {
         when(service.getById(9L)).thenThrow(new NotFoundException("Product not found: 9"));
 

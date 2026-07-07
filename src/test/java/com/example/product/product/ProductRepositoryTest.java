@@ -59,4 +59,19 @@ class ProductRepositoryTest {
         Page<Product> page = products.search(null, null, PageRequest.of(0, 10));
         assertThat(page.getTotalElements()).isEqualTo(2);
     }
+
+    @Test
+    void existsBySku_trueForSeeded_falseForMissing() {
+        assertThat(products.existsBySku("SKU-MILK")).isTrue();
+        assertThat(products.existsBySku("SKU-MISSING")).isFalse();
+    }
+
+    @Test
+    void existsBySkuAndIdNot_falseForSameId_trueForDifferentId() {
+        Product milk = products.search("milk", null, PageRequest.of(0, 10))
+                .getContent().get(0);
+
+        assertThat(products.existsBySkuAndIdNot("SKU-MILK", milk.getId())).isFalse();
+        assertThat(products.existsBySkuAndIdNot("SKU-MILK", milk.getId() + 1000)).isTrue();
+    }
 }
