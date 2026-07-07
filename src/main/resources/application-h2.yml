@@ -1,0 +1,17 @@
+# Demo profile: run the app on an in-memory H2 database (PostgreSQL mode)
+# so it can be started without Docker/PostgreSQL.
+#   Run: ./mvnw spring-boot:run -Dspring-boot.run.profiles=h2
+# Data is in-memory and resets on restart. NOT for production.
+spring:
+  datasource:
+    url: jdbc:h2:mem:productdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
